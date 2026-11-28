@@ -1,0 +1,37 @@
+# usage-bars
+
+A Claude Code mod that puts your plan usage in a band right above the chat box:
+
+```
+5-hour ████░░░░░░░░░░░░░░░░░░░░  5%  resets in 4h 20m · Sat, Nov 28, 12:00 AM
+Weekly ███░░░░░░░░░░░░░░░░░░░░░ 14%  resets in 1d 6h · Sun, Nov 29, 2:00 AM
+Fable  ███░░░░░░░░░░░░░░░░░░░░░ 13%  resets in 1d 6h · Sun, Nov 29, 2:00 AM
+```
+
+- Shows your 5-hour and weekly limits, each with a countdown and the exact reset date and time.
+- Shows a Fable bar only when your plan has a separate Fable limit.
+- Bars turn yellow at 70% and red at 90%.
+- Reads the same numbers as the app's usage card, refreshing every 2 minutes and after each reply.
+- Uses none of your usage: it only reads your limits, using your existing Claude sign-in, and never sees your token.
+
+Needs a Claude subscription (Pro, Max, Team or Enterprise) signed in to Claude Code.
+
+## Install
+
+At the prompt of a terminal session:
+
+```
+/plugin install usage-bars --marketplace jacob-potts/usage-bars
+```
+
+Answer `y` to add the marketplace, then pick a scope. Or, from a shell:
+
+```
+claude plugin install usage-bars --marketplace jacob-potts/usage-bars
+```
+
+In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `jacob-potts/usage-bars`, then Add plugin.
+
+## License
+
+MIT
