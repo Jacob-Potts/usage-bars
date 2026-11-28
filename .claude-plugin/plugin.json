@@ -2,7 +2,7 @@
   "name": "usage-bars",
   "version": "0.2.0",
   "description": "Bars above the prompt for 5-hour, weekly and (when your plan has it) Fable usage",
-  "author": { "name": "jacob-potts" },
+  "author": { "name": "Jacob-Potts" },
   "license": "MIT",
   "types": "./types/index.d.ts"
 }

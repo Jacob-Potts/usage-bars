@@ -1,5 +1,5 @@
 {
   "name": "usage-bars",
-  "owner": { "name": "jacob-potts" },
+  "owner": { "name": "Jacob-Potts" },
   "plugins": [{ "name": "usage-bars", "source": "./" }]
 }

@@ -2,16 +2,7 @@
 
 A Claude Code mod that puts your plan usage in a band right above the chat box:
 
-```
-5-hour limit                Resets in 4h 20m · Sat, Nov 28, 12:00 AM   5%
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-Weekly · all models          Resets in 1d 6h · Sun, Nov 29, 2:00 AM   14%
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-Weekly · Fable               Resets in 1d 6h · Sun, Nov 29, 2:00 AM   13%
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-```
+![usage-bars above the chat box in the Claude desktop app](assets/screenshot.png)
 
 - Shows your 5-hour and weekly limits, each with a countdown and the exact reset date and time.
 - Shows a Fable bar only when your plan has a separate Fable limit.
@@ -27,16 +18,16 @@ Needs a Claude subscription (Pro, Max, Team or Enterprise) signed in to Claude C
 At the prompt of a terminal session:
 
 ```
-/plugin install usage-bars --marketplace jacob-potts/usage-bars
+/plugin install usage-bars --marketplace Jacob-Potts/usage-bars
 ```
 
 Answer `y` to add the marketplace, then pick a scope. Or, from a shell:
 
 ```
-claude plugin install usage-bars --marketplace jacob-potts/usage-bars
+claude plugin install usage-bars --marketplace Jacob-Potts/usage-bars
 ```
 
-In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `jacob-potts/usage-bars`, then Add plugin.
+In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `Jacob-Potts/usage-bars`, then Add plugin.
 
 ## Old chats and new chats
 
