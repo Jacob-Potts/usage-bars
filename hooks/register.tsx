@@ -7,7 +7,11 @@ const limits = atom({ plugin: 'usage-bars', key: 'limits' } as const, [] as Limi
 const note = atom({ plugin: 'usage-bars', key: 'note' } as const, null as string | null)
 
 const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
-const REFRESH_MS = 2 * 60 * 1000
+// How often an open chat asks for fresh figures. Every chat on the computer
+// shares one reading (kept in the mod's store), so more chats do not mean more
+// requests: a chat whose reading is younger than SHARED_FRESH_MS just uses it.
+const REFRESH_MS = 5 * 60 * 1000
+const SHARED_FRESH_MS = 2 * 60 * 1000
 
 const isFable = (kind: string) => /fable/i.test(kind)
 
@@ -66,16 +70,21 @@ function parseUsage(text: string): Limit[] {
 let lastFetch = 0
 
 const SAVED_KEY = 'lastReading'
+const BACKOFF_KEY = 'backoff'
 // A saved reading older than a week has no window still running in it.
 const SAVED_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+const BACKOFF_FIRST_MS = 2 * 60 * 1000
+const BACKOFF_MAX_MS = 30 * 60 * 1000
 
-async function showSaved($: EngineInterface) {
+type Saved = { at: number; limits: Limit[] }
+type Backoff = { until: number; waitMs: number }
+
+// The reading every chat shares, without windows that have reset since.
+async function getSaved($: EngineInterface, now: number): Promise<Saved | null> {
   try {
-    const saved = (await $.store.get(SAVED_KEY)) as { at?: number; limits?: Limit[] } | undefined
-    if (!saved || !Array.isArray(saved.limits) || typeof saved.at !== 'number') return
-    const now = await $.clock.now()
-    if (now - saved.at > SAVED_MAX_AGE_MS) return
-    // a window that has reset since the reading would show a stale figure
+    const saved = (await $.store.get(SAVED_KEY)) as Partial<Saved> | undefined
+    if (!saved || !Array.isArray(saved.limits) || typeof saved.at !== 'number') return null
+    if (now - saved.at > SAVED_MAX_AGE_MS) return null
     const kept = saved.limits.filter(
       l =>
         l &&
@@ -83,16 +92,67 @@ async function showSaved($: EngineInterface) {
         typeof l.percentUsed === 'number' &&
         !(l.resetsAt && Date.parse(l.resetsAt) <= now),
     )
-    if (kept.length > 0) await update($, limits, old => (old.length > 0 ? old : kept))
+    return kept.length > 0 ? { at: saved.at, limits: kept } : null
   } catch {
-    // nothing saved yet; the fetch fills the bars in a moment
+    return null
   }
+}
+
+async function getBackoff($: EngineInterface): Promise<Backoff | null> {
+  try {
+    const b = (await $.store.get(BACKOFF_KEY)) as Partial<Backoff> | undefined
+    return b && typeof b.until === 'number' && typeof b.waitMs === 'number'
+      ? { until: b.until, waitMs: b.waitMs }
+      : null
+  } catch {
+    return null
+  }
+}
+
+async function showSaved($: EngineInterface) {
+  const saved = await getSaved($, await $.clock.now())
+  if (saved) await update($, limits, old => (old.length > 0 ? old : saved.limits))
+}
+
+async function apply($: EngineInterface, got: Limit[]) {
+  await update($, limits, () => got)
+  // a plan without a Fable limit simply gets no Fable row, and no note
+  await update($, note, () => null)
+}
+
+// When the endpoint can't be asked: the engine's own 5-hour and weekly
+// figures, plus the last Fable reading any chat saved.
+async function fallback($: EngineInterface, saved: Saved | null, why: string) {
+  const engine = (await $.session.usage()).rateLimits.map(l => ({ ...l }))
+  const savedFable = saved?.limits.filter(l => isFable(l.kind)) ?? []
+  await update($, limits, old => {
+    const base = engine.length > 0 ? engine : old.filter(l => !isFable(l.kind))
+    const fable = old.filter(l => isFable(l.kind))
+    return [...base, ...(fable.length > 0 ? fable : savedFable)]
+  })
+  // say why only where the Fable row is missing and waiting won't fix it
+  const hasFable = (await read($, limits)).some(l => isFable(l.kind))
+  await update($, note, () => (hasFable || !why ? null : why))
 }
 
 async function refresh($: EngineInterface) {
   const now = await $.clock.now()
   if (now - lastFetch < 30_000) return
   lastFetch = now
+
+  const saved = await getSaved($, now)
+  if (saved && now - saved.at < SHARED_FRESH_MS) {
+    // another chat (or this one) asked a moment ago
+    await apply($, saved.limits)
+    return
+  }
+  const backoff = await getBackoff($)
+  if (backoff && backoff.until > now) {
+    // the endpoint asked us to slow down; wait it out quietly
+    await fallback($, saved, '')
+    return
+  }
+
   let why = ''
   try {
     const auth = await $.session.authorize()
@@ -105,24 +165,33 @@ async function refresh($: EngineInterface) {
       })
       const got = res.ok ? parseUsage(res.text) : []
       if (got.length > 0) {
-        await update($, limits, () => got)
-        // a plan without a Fable limit simply gets no Fable row, and no note
-        await update($, note, () => null)
-        // kept between chats, so the next chat draws the bars the moment it opens
+        await apply($, got)
+        // shared with every chat, and drawn the moment the next one opens
         await $.store.set(SAVED_KEY, { at: now, limits: got }).catch(() => {})
+        await $.store.delete(BACKOFF_KEY).catch(() => {})
         return
       }
-      why = res.ok ? 'plan usage had no limits in it' : `plan usage request failed (${res.status})`
+      if (res.status === 429 || res.status >= 500) {
+        // too many requests or a hiccup: wait longer each time, as the
+        // endpoint's Retry-After says where it says
+        const retryHeader = res.headers['retry-after'] ?? res.headers['Retry-After']
+        const retrySec = Number(retryHeader)
+        const waitMs = Math.min(
+          BACKOFF_MAX_MS,
+          Math.max(
+            backoff ? backoff.waitMs * 2 : BACKOFF_FIRST_MS,
+            Number.isFinite(retrySec) ? retrySec * 1000 : 0,
+          ),
+        )
+        await $.store.set(BACKOFF_KEY, { until: now + waitMs, waitMs }).catch(() => {})
+      } else {
+        why = res.ok ? 'plan usage had no limits in it' : `plan usage request failed (${res.status})`
+      }
     }
   } catch (err) {
     why = `plan usage request failed: ${String(err).slice(0, 120)}`
   }
-  await update($, note, () => why)
-  const engine = (await $.session.usage()).rateLimits.map(l => ({ ...l }))
-  if (engine.length > 0) {
-    // keep a Fable reading we already had; the engine's figures never carry one
-    await update($, limits, old => [...engine, ...old.filter(l => isFable(l.kind))])
-  }
+  await fallback($, saved, why)
 }
 
 function resetText(resetsAt: string | undefined, now: number): string {

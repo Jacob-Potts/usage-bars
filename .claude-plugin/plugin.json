@@ -1,6 +1,6 @@
 {
   "name": "usage-bars",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Bars above the prompt for 5-hour, weekly and (when your plan has it) Fable usage",
   "author": { "name": "Jacob-Potts" },
   "license": "MIT",
