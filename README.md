@@ -3,14 +3,19 @@
 A Claude Code mod that puts your plan usage in a band right above the chat box:
 
 ```
-5-hour ████░░░░░░░░░░░░░░░░░░░░  5%  resets in 4h 20m · Sat, Nov 28, 12:00 AM
-Weekly ███░░░░░░░░░░░░░░░░░░░░░ 14%  resets in 1d 6h · Sun, Nov 29, 2:00 AM
-Fable  ███░░░░░░░░░░░░░░░░░░░░░ 13%  resets in 1d 6h · Sun, Nov 29, 2:00 AM
+5-hour limit                Resets in 4h 20m · Sat, Nov 28, 12:00 AM   5%
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Weekly · all models          Resets in 1d 6h · Sun, Nov 29, 2:00 AM   14%
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Weekly · Fable               Resets in 1d 6h · Sun, Nov 29, 2:00 AM   13%
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
 
 - Shows your 5-hour and weekly limits, each with a countdown and the exact reset date and time.
 - Shows a Fable bar only when your plan has a separate Fable limit.
-- Bars turn yellow at 70% and red at 90%.
+- Thin blue bars like the app's own usage card; amber at 70%, red at 90%.
 - Reads the same numbers as the app's usage card, refreshing every 2 minutes and after each reply.
 - Uses none of your usage: it only reads your limits, using your existing Claude sign-in, and never sees your token.
 

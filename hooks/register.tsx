@@ -18,9 +18,9 @@ function pick(all: Limit[]): { label: string; limit: Limit }[] {
   const five = all.find(l => l.kind === 'five_hour')
   const week = all.find(l => l.kind === 'seven_day')
   const fable = all.find(l => isFable(l.kind))
-  if (five) rows.push({ label: '5-hour', limit: five })
-  if (week) rows.push({ label: 'Weekly', limit: week })
-  if (fable) rows.push({ label: 'Fable ', limit: fable })
+  if (five) rows.push({ label: '5-hour limit', limit: five })
+  if (week) rows.push({ label: 'Weekly · all models', limit: week })
+  if (fable) rows.push({ label: 'Weekly · Fable', limit: fable })
   return rows
 }
 
@@ -102,13 +102,13 @@ async function refresh($: EngineInterface) {
 function resetText(resetsAt: string | undefined, now: number): string {
   if (!resetsAt) return ''
   const ms = Date.parse(resetsAt) - now
-  if (!Number.isFinite(ms) || ms <= 0) return 'resetting'
+  if (!Number.isFinite(ms) || ms <= 0) return 'Resetting'
   const mins = Math.round(ms / 60000)
   const d = Math.floor(mins / 1440)
   const h = Math.floor((mins % 1440) / 60)
   const m = mins % 60
   const left = d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`
-  return `resets in ${left} · ${whenText(resetsAt)}`
+  return `Resets in ${left} · ${whenText(resetsAt)}`
 }
 
 // "Sat, Nov 29, 2:00 AM" in the computer's own time zone.
@@ -127,7 +127,23 @@ function whenText(resetsAt: string): string {
   }
 }
 
-const colorFor = (pct: number) => (pct >= 90 ? 'error' : pct >= 70 ? 'warning' : 'success')
+// Blue like the usage card; amber past 70%, red past 90%.
+const fillFor = (pct: number) => (pct >= 90 ? '#d9534f' : pct >= 70 ? '#d9a43b' : '#3b74d9')
+const TRACK = '#3a3a3c'
+
+// A thin rounded bar, drawn as a picture on the app surfaces; it scales to
+// the band's width, keeping its 1200:10 shape (about 5 px tall at 700 px wide).
+function barSvg(pct: number): string {
+  const w = 1200
+  const h = 10
+  const fill = pct <= 0 ? 0 : Math.max(h, (pct / 100) * w)
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
+    `<rect width="${w}" height="${h}" rx="${h / 2}" fill="${TRACK}"/>` +
+    (fill > 0 ? `<rect width="${fill.toFixed(1)}" height="${h}" rx="${h / 2}" fill="${fillFor(pct)}"/>` : '') +
+    `</svg>`
+  )
+}
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -150,24 +166,32 @@ export const register: Register = on => {
 
     const why = await read($, note)
     const now = await $.clock.now()
-    const { Box, Text } = $.ui.resolve(e)
-    const BAR = 24
+    const ui = $.ui.resolve(e)
+    const { Box, Text } = ui
+    const Svg = 'Svg' in ui ? ui.Svg : undefined
 
     return (
-      <Box flexDirection="column">
+      <Box flexDirection="column" width="100%" gap={1}>
         {rows.map(({ label, limit }) => {
           const pct = Math.max(0, Math.min(100, limit.percentUsed))
-          const filled = Math.round((pct / 100) * BAR)
           return (
-            <Box key={limit.kind} flexDirection="row" gap={1} alignItems="center">
-              <Text bold>{label}</Text>
-              <Box flexDirection="row" width={BAR} height={1} backgroundColor="subtle">
-                {filled > 0 ? (
-                  <Box width={filled} height={1} backgroundColor={colorFor(pct)} />
-                ) : null}
+            <Box key={limit.kind} flexDirection="column" width="100%">
+              <Box flexDirection="row" width="100%" justifyContent="space-between">
+                <Text>{label}</Text>
+                <Box flexDirection="row" gap={1}>
+                  <Text dimColor>{resetText(limit.resetsAt, now)}</Text>
+                  <Text>{`${Math.round(limit.percentUsed)}%`}</Text>
+                </Box>
               </Box>
-              <Text color={colorFor(pct)}>{`${Math.round(limit.percentUsed)}%`}</Text>
-              <Text dimColor>{resetText(limit.resetsAt, now)}</Text>
+              {Svg ? (
+                <Svg source={barSvg(pct)} alt={`${label}: ${Math.round(pct)}% used`} />
+              ) : (
+                <Box flexDirection="row" width="100%" height={1} backgroundColor={TRACK}>
+                  {pct > 0 ? (
+                    <Box width={`${pct}%`} height={1} backgroundColor={fillFor(pct)} />
+                  ) : null}
+                </Box>
+              )}
             </Box>
           )
         })}
