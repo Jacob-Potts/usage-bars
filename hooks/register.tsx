@@ -65,6 +65,30 @@ function parseUsage(text: string): Limit[] {
 
 let lastFetch = 0
 
+const SAVED_KEY = 'lastReading'
+// A saved reading older than a week has no window still running in it.
+const SAVED_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+
+async function showSaved($: EngineInterface) {
+  try {
+    const saved = (await $.store.get(SAVED_KEY)) as { at?: number; limits?: Limit[] } | undefined
+    if (!saved || !Array.isArray(saved.limits) || typeof saved.at !== 'number') return
+    const now = await $.clock.now()
+    if (now - saved.at > SAVED_MAX_AGE_MS) return
+    // a window that has reset since the reading would show a stale figure
+    const kept = saved.limits.filter(
+      l =>
+        l &&
+        typeof l.kind === 'string' &&
+        typeof l.percentUsed === 'number' &&
+        !(l.resetsAt && Date.parse(l.resetsAt) <= now),
+    )
+    if (kept.length > 0) await update($, limits, old => (old.length > 0 ? old : kept))
+  } catch {
+    // nothing saved yet; the fetch fills the bars in a moment
+  }
+}
+
 async function refresh($: EngineInterface) {
   const now = await $.clock.now()
   if (now - lastFetch < 30_000) return
@@ -84,6 +108,8 @@ async function refresh($: EngineInterface) {
         await update($, limits, () => got)
         // a plan without a Fable limit simply gets no Fable row, and no note
         await update($, note, () => null)
+        // kept between chats, so the next chat draws the bars the moment it opens
+        await $.store.set(SAVED_KEY, { at: now, limits: got }).catch(() => {})
         return
       }
       why = res.ok ? 'plan usage had no limits in it' : `plan usage request failed (${res.status})`
@@ -149,7 +175,11 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
     lastFetch = 0
-    await refresh($)
+    // Draw the last reading right away (a new or reopened chat shows its bars
+    // before the first message), then fetch fresh figures without holding up
+    // the chat's start.
+    await showSaved($)
+    void refresh($)
     $.clock.every(REFRESH_MS, () => refresh($))
     return result
   })
